@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>BlueTube — a YouTube-like demo</title>
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    :root {
+      --bs-primary: #0d6efd; /* Ensure blue primary (Bootstrap uses this variable) */
+      --app-bg: #f8f9fa;
+      --card-radius: 12px;
+    }
+
+    body { background: var(--app-bg); min-height:100vh; }
+
+    /* App header */
+    .brand {
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--bs-primary);
+    }
+    .logo-square {
+      width:40px; height:40px; border-radius:6px;
+      background: linear-gradient(180deg, #0d6efd, #0b5ed7);
+      display:inline-flex; align-items:center; justify-content:center;
+      color:white; font-weight:700;
+      box-shadow: 0 3px 8px rgba(13,110,253,0.15);
+    }
+
+    /* Video cards */
+    .video-thumb {
+      border-radius: 8px;
+      overflow: hidden;
+      background:#000;
+      display:block;
+    }
+    .video-card { border-radius: var(--card-radius); }
+
+    /* Player */
+    .player-container { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 4px 18px rgba(0,0,0,0.06); }
+
+    /* Small tweaks */
+    .cursor-pointer { cursor: pointer; }
+    .avatar {
+      width:42px; height:42px; border-radius:50%; background:#ddd; display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#444;
+    }
+    /* Comments */
+    .comment { margin-bottom: 12px; }
+    .tag-muted { color: #6c757d; font-size: 0.9rem; }
+
+    /* Sidebar */
+    .sidebar-link { color:#495057; display:block; padding:10px 12px; border-radius:8px;}
+    .sidebar-link:hover { background: #e9ecef; text-decoration:none; }
+
+    /* Make search input larger on small screens */
+    #searchForm input { min-width: 320px; }
+
+    /* Responsive tweaks */
+    @media (max-width: 767px) {
+      #searchForm input { min-width: 140px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="#" id="homeBtn">
+        <div class="logo-square">B</div>
+        <div class="brand">BlueTube</div>
+      </a>
+
+      <form id="searchForm" class="d-flex ms-auto me-3" role="search" onsubmit="return false;">
+        <input id="searchInput" class="form-control me-2" type="search" placeholder="Search" aria-label="Search">
+        <button id="searchBtn" class="btn btn-primary">Search</button>
+      </form>
+
+      <div class="d-flex align-items-center">
+        <button class="btn btn-outline-primary me-2" data-bs-toggle="modal" data-bs-target="#uploadModal">Upload</button>
+        <button id="signBtn" class="btn btn-primary">Sign in</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- MAIN LAYOUT -->
+  <div class="container-fluid mt-4">
+    <div class="row gx-4">
+      <!-- SIDEBAR -->
+      <aside class="col-lg-2 d-none d-lg-block">
+        <div class="card p-2">
+          <a href="#" class="sidebar-link" id="homeLink"><i class="bi-house"></i> Home</a>
+          <a href="#" class="sidebar-link" id="libraryLink">Library</a>
+          <hr>
+          <div class="px-2 tag-muted">Subscriptions</div>
+          <div class="mt-2">
+            <a class="sidebar-link">Channel Alpha</a>
+            <a class="sidebar-link">Channel Beta</a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- CONTENT -->
+      <main class="col-lg-7">
+        <div id="feed" class="row g-3">
+          <!-- dynamic video cards go here -->
+        </div>
+      </main>
+
+      <!-- RIGHT PANEL -->
+      <aside class="col-lg-3">
+        <div class="card p-3 mb-3">
+          <h6>Now Watching</h6>
+          <div id="miniPlayerArea" class="text-center text-muted">No video selected</div>
+        </div>
+
+        <div class="card p-3">
+          <h6>Your Profile</h6>
+          <div class="d-flex align-items-center gap-3 mt-2">
+            <div class="avatar" id="avatarMini">U</div>
+            <div>
+              <div id="displayName">Guest</div>
+              <small class="tag-muted" id="displayEmail">Not signed in</small>
+            </div>
+          </div>
+          <button id="logoutBtn" class="btn btn-outline-danger btn-sm mt-3 d-none">Sign out</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- PLAYER MODAL (large) -->
+  <div class="modal fade" id="playerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-body p-0">
+          <div class="player-container">
+            <div id="playerTitle" class="h5"></div>
+            <video id="mainVideo" controls playsinline style="width:100%; border-radius:8px; background:#000"></video>
+            <div class="d-flex justify-content-between align-items-center mt-3">
+              <div>
+                <span id="uploaderName" class="tag-muted"></span>
+                <div id="videoDesc" class="mt-2"></div>
+              </div>
+              <div>
+                <button id="likeBtn" class="btn btn-outline-primary me-2">Like <span id="likeCount">0</span></button>
+                <button id="downloadBtn" class="btn btn-outline-secondary">Download</button>
+              </div>
+            </div>
+
+            <hr>
+            <div>
+              <h6>Comments</h6>
+              <div id="commentsList" class="mb-3"></div>
+              <div class="input-group">
+                <input id="commentInput" class="form-control" placeholder="Add a public comment">
+                <button id="postCommentBtn" class="btn btn-primary">Comment</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIGNIN MODAL -->
+  <div class="modal fade" id="signinModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <div class="modal-content">
+        <form id="signinForm" class="p-3">
+          <h5>Sign in (local)</h5>
+          <div class="mb-2">
+            <label class="form-label">Username</label>
+            <input id="usernameInput" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input id="passwordInput" class="form-control" type="password" required>
+          </div>
+          <div class="d-flex justify-content-end">
+            <button type="submit" class="btn btn-primary">Sign in</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- UPLOAD MODAL -->
+  <div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <form id="uploadForm" class="p-3">
+          <h5>Upload Video</h5>
+          <div class="row">
+            <div class="col-md-6 mb-2">
+              <label class="form-label">Video file (mp4, webm)</label>
+              <input id="videoFile" class="form-control" type="file" accept="video/*" required>
+            </div>
+            <div class="col-md-6 mb-2">
+              <label class="form-label">Optional thumbnail image</label>
+              <input id="thumbFile" class="form-control" type="file" accept="image/*">
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label">Title</label>
+            <input id="videoTitle" class="form-control" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Description</label>
+            <textarea id="videoDescription" class="form-control" rows="3"></textarea>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button id="uploadBtn" type="submit" class="btn btn-primary">Upload</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast area -->
+  <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 9999;">
+    <div id="toastArea"></div>
+  </div>
+
+  <!-- Bootstrap & Icons JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.js"></script>
+
+  <script>
+  /******************************************************************
+   * BlueTube — client-side YouTube-like SPA
+   * Features:
+   *  - Local "signin" (username/password stored in sessionStorage)
+   *  - Video uploads stored in IndexedDB (persist across reloads)
+   *  - Feed, search, play, likes, comments
+   *  - Bootstrap-only UI, blue primary color
+   *
+   * IMPORTANT: This is a demo. There is no server or real authentication.
+   ******************************************************************/
+
+  // ---------- IndexedDB utilities ----------
+  const DB_NAME = 'bluetube_db_v1';
+  const DB_VERSION = 1;
+  const STORE_VIDEOS = 'videos';
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains(STORE_VIDEOS)) {
+          const store = db.createObjectStore(STORE_VIDEOS, { keyPath: 'id', autoIncrement: true });
+          // video data will be stored as blobs inside each record: {id, title, desc, blob, thumbBlob?, uploader, createdAt, likes, comments[]}
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function addVideoRecord(record) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+      const store = tx.objectStore(STORE_VIDEOS);
+      const r = store.add(record);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+
+  async function getAllVideos() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_VIDEOS, 'readonly');
+      const store = tx.objectStore(STORE_VIDEOS);
+      const req = store.getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function getVideoById(id) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_VIDEOS, 'readonly');
+      const store = tx.objectStore(STORE_VIDEOS);
+      const req = store.get(Number(id));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function updateVideo(video) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+      const store = tx.objectStore(STORE_VIDEOS);
+      const req = store.put(video);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  // ---------- Helpers ----------
+  function showToast(message, type = 'primary', delay=2500) {
+    const id = 't' + Date.now();
+    const toastHTML = `
+      <div id="${id}" class="toast align-items-center text-bg-${type} border-0 mb-2" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+          <div class="toast-body">${message}</div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>`;
+    const area = document.getElementById('toastArea');
+    area.insertAdjacentHTML('beforeend', toastHTML);
+    const tEl = new bootstrap.Toast(document.getElementById(id), { delay });
+    tEl.show();
+    // remove after hidden
+    document.getElementById(id).addEventListener('hidden.bs.toast', () => {
+      document.getElementById(id).remove();
+    });
+  }
+
+  function formatDate(ts) {
+    const d = new Date(ts);
+    return d.toLocaleString();
+  }
+
+  // ---------- App state ----------
+  let videosCache = []; // cached list
+  let currentUser = null; // {username, password}
+  const signModal = new bootstrap.Modal(document.getElementById('signinModal'));
+  const uploadModal = new bootstrap.Modal(document.getElementById('uploadModal'));
+  const playerModal = new bootstrap.Modal(document.getElementById('playerModal'));
+
+  // ---------- Auth/Session ----------
+  function loadSession() {
+    const u = sessionStorage.getItem('bt_user');
+    if (u) {
+      try { currentUser = JSON.parse(u); } catch(e) { currentUser = null; }
+    }
+    refreshUserUI();
+  }
+  function saveSession() {
+    if (currentUser) sessionStorage.setItem('bt_user', JSON.stringify(currentUser));
+    else sessionStorage.removeItem('bt_user');
+    refreshUserUI();
+  }
+  function refreshUserUI() {
+    const signBtn = document.getElementById('signBtn');
+    const avatarMini = document.getElementById('avatarMini');
+    const displayName = document.getElementById('displayName');
+    const displayEmail = document.getElementById('displayEmail');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    if (currentUser) {
+      signBtn.textContent = currentUser.username;
+      signBtn.classList.remove('btn-primary');
+      signBtn.classList.add('btn-outline-primary');
+      avatarMini.textContent = (currentUser.username || 'U').slice(0,1).toUpperCase();
+      displayName.textContent = currentUser.username;
+      displayEmail.textContent = 'Signed in (local)';
+      logoutBtn.classList.remove('d-none');
+    } else {
+      signBtn.textContent = 'Sign in';
+      signBtn.classList.remove('btn-outline-primary');
+      signBtn.classList.add('btn-primary');
+      avatarMini.textContent = 'G';
+      displayName.textContent = 'Guest';
+      displayEmail.textContent = 'Not signed in';
+      logoutBtn.classList.add('d-none');
+    }
+  }
+
+  // ---------- Feed rendering ----------
+  function renderFeed(list) {
+    const feed = document.getElementById('feed');
+    feed.innerHTML = '';
+    if (!list || list.length === 0) {
+      feed.innerHTML = `<div class="col-12"><div class="card p-4 text-center">No videos yet. Upload one!</div></div>`;
+      return;
+    }
+    // show newest first
+    list.sort((a,b) => b.createdAt - a.createdAt);
+    for (const v of list) {
+      const thumbsrc = v.thumbBlob ? URL.createObjectURL(v.thumbBlob) : '';
+      const videoURL = URL.createObjectURL(v.blob);
+      const snippet = (v.description || '').slice(0,110);
+      const created = formatDate(v.createdAt);
+      const card = document.createElement('div');
+      card.className = 'col-md-6 col-lg-12';
+      card.innerHTML = `
+        <div class="card video-card p-2">
+          <div class="row g-2 align-items-center">
+            <div class="col-5">
+              <div class="video-thumb cursor-pointer" data-id="${v.id}">
+                ${thumbsrc ? `<img src="${thumbsrc}" style="width:100%; height:150px; object-fit:cover;">`
+                : `<video style="width:100%; height:150px; object-fit:cover;" preload="metadata">
+                      <source src="${videoURL}">
+                   </video>`}
+              </div>
+            </div>
+            <div class="col-7">
+              <div class="d-flex gap-2">
+                <div class="avatar" style="background:#e9efff;color:#0d6efd">${(v.uploader||'U').slice(0,1).toUpperCase()}</div>
+                <div>
+                  <div class="h6 mb-1 cursor-pointer" data-id="${v.id}">${v.title}</div>
+                  <div class="tag-muted">${v.uploader || 'Guest'} • ${created}</div>
+                  <div class="mt-2">${snippet}${v.description && v.description.length > 110 ? '…' : ''}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      // attach click handlers
+      card.querySelectorAll('[data-id]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          const id = el.getAttribute('data-id');
+          openPlayer(id);
+        });
+      });
+
+      feed.appendChild(card);
+    }
+  }
+
+  // ---------- Player ----------
+  async function openPlayer(id) {
+    const video = await getVideoById(id);
+    if (!video) { showToast('Video not found', 'danger'); return; }
+    const mainVideo = document.getElementById('mainVideo');
+    const title = document.getElementById('playerTitle');
+    const uploaderName = document.getElementById('uploaderName');
+    const videoDesc = document.getElementById('videoDesc');
+    const likeCount = document.getElementById('likeCount');
+    const commentsList = document.getElementById('commentsList');
+
+    // set media src using objectURL
+    try {
+      const url = URL.createObjectURL(video.blob);
+      mainVideo.src = url;
+    } catch (e) {
+      showToast('Unable to load media blob', 'danger');
+      return;
+    }
+
+    title.textContent = video.title;
+    uploaderName.textContent = video.uploader || 'Guest';
+    videoDesc.textContent = video.description || '';
+    likeCount.textContent = video.likes || 0;
+    // comments
+    commentsList.innerHTML = '';
+    if (video.comments && video.comments.length) {
+      for (const c of video.comments.slice().reverse()) {
+        const el = document.createElement('div');
+        el.className = 'comment';
+        el.innerHTML = `<div class="d-flex gap-2">
+                          <div class="avatar" style="width:36px;height:36px;font-size:0.9rem">${(c.user||'U').slice(0,1).toUpperCase()}</div>
+                          <div>
+                            <div style="font-weight:600">${c.user}</div>
+                            <div class="tag-muted" style="font-size:0.8rem">${formatDate(c.ts)}</div>
+                            <div class="mt-1">${escapeHtml(c.text)}</div>
+                          </div>
+                        </div>`;
+        commentsList.appendChild(el);
+      }
+    } else {
+      commentsList.innerHTML = `<div class="text-muted">No comments yet — be the first!</div>`;
+    }
+
+    // store playing video id on DOM for actions
+    document.getElementById('playerModal').dataset.videoId = video.id;
+
+    // like button handler
+    document.getElementById('likeBtn').onclick = async () => {
+      video.likes = (video.likes || 0) + 1;
+      await updateVideo(video);
+      likeCount.textContent = video.likes;
+      // refresh cache & feed
+      await loadVideos();
+    };
+
+    // download
+    document.getElementById('downloadBtn').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(video.blob);
+      a.download = (video.title || 'video') + '.mp4';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+
+    // comment poster
+    document.getElementById('postCommentBtn').onclick = async () => {
+      const input = document.getElementById('commentInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const user = currentUser ? currentUser.username : 'Guest';
+      const comment = { user, text, ts: Date.now() };
+      video.comments = video.comments || [];
+      video.comments.push(comment);
+      await updateVideo(video);
+      input.value = '';
+      openPlayer(video.id); // re-open to refresh comments
+      showToast('Comment posted', 'success');
+      await loadVideos();
+    };
+
+    // show mini player in right panel
+    const miniArea = document.getElementById('miniPlayerArea');
+    miniArea.innerHTML = `<div class="small"><strong>${escapeHtml(video.title)}</strong><br><small class="tag-muted">${escapeHtml(video.uploader || 'Guest')}</small></div>`;
+
+    playerModal.show();
+  }
+
+  // ---------- Upload handling ----------
+  document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fileInput = document.getElementById('videoFile');
+    const thumbInput = document.getElementById('thumbFile');
+    const title = document.getElementById('videoTitle').value.trim() || 'Untitled';
+    const description = document.getElementById('videoDescription').value.trim() || '';
+    if (!fileInput.files || fileInput.files.length === 0) { showToast('Choose a video file', 'danger'); return; }
+    const file = fileInput.files[0];
+    // basic file validation
+    if (!(file.type.startsWith('video/'))) { showToast('Please pick a video file', 'danger'); return; }
+
+    const thumbFile = thumbInput.files && thumbInput.files[0] ? thumbInput.files[0] : null;
+    const uploader = currentUser ? currentUser.username : 'Guest';
+
+    // read blobs (we can store file blobs directly in IndexedDB)
+    const videoBlob = file;
+    const thumbBlob = thumbFile ? thumbFile : null;
+
+    // create record
+    const rec = {
+      title,
+      description,
+      blob: videoBlob,
+      thumbBlob,
+      uploader,
+      createdAt: Date.now(),
+      likes: 0,
+      comments: []
+    };
+
+    try {
+      await addVideoRecord(rec);
+      showToast('Upload saved locally', 'success');
+      uploadModal.hide();
+      // reset form
+      e.target.reset();
+      await loadVideos();
+    } catch (err) {
+      console.error(err);
+      showToast('Upload failed: ' + (err.message || err), 'danger');
+    }
+  });
+
+  // ---------- Load videos into cache ----------
+  async function loadVideos() {
+    try {
+      videosCache = await getAllVideos();
+      renderFeed(videosCache);
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to load videos', 'danger');
+    }
+  }
+
+  // ---------- Search ----------
+  document.getElementById('searchBtn').addEventListener('click', () => {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    if (!q) return renderFeed(videosCache);
+    const filtered = videosCache.filter(v => (v.title || '').toLowerCase().includes(q) || (v.description || '').toLowerCase().includes(q) || (v.uploader || '').toLowerCase().includes(q));
+    renderFeed(filtered);
+  });
+
+  document.getElementById('searchInput').addEventListener('keyup', (e) => {
+    if (e.key === 'Enter') document.getElementById('searchBtn').click();
+  });
+
+  // ---------- Sign in flow ----------
+  document.getElementById('signBtn').addEventListener('click', () => {
+    if (currentUser) {
+      showToast('Already signed in as ' + currentUser.username, 'info');
+    } else {
+      signModal.show();
+    }
+  });
+
+  document.getElementById('signinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const user = document.getElementById('usernameInput').value.trim();
+    const pass = document.getElementById('passwordInput').value;
+    if (!user || !pass) return;
+    currentUser = { username: user, password: pass };
+    saveSession();
+    signModal.hide();
+    document.getElementById('signinForm').reset();
+    showToast('Signed in as ' + user, 'success');
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', () => {
+    currentUser = null; saveSession();
+    showToast('Signed out', 'primary');
+  });
+
+  // ---------- Misc UI handlers ----------
+  document.getElementById('homeBtn').addEventListener('click', (e) => { e.preventDefault(); renderFeed(videosCache); });
+  document.getElementById('homeLink').addEventListener('click', (e) => { e.preventDefault(); renderFeed(videosCache); });
+
+  // ---------- Utilities ----------
+  function escapeHtml(text) {
+    if (!text) return '';
+    return text.replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  // ---------- Init ----------
+  (async function init() {
+    loadSession();
+    await loadVideos();
+
+    // show sample video if DB empty (small demo video as fallback)
+    if (!videosCache || videosCache.length === 0) {
+      // create a small sample by generating a blank webm via MediaSource is complex; instead provide a text card instructing to upload.
+      // nothing to do here; user will upload
+    }
+  })();
+
+  </script>
+</body>
+</html>
